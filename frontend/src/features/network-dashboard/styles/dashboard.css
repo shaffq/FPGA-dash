@@ -1,0 +1,87 @@
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes viewFade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseDot {
+  0% { box-shadow: 0 0 0 0 var(--nd-green-pulse-start); }
+  70% { box-shadow: 0 0 0 8px var(--nd-green-pulse-end); }
+  100% { box-shadow: 0 0 0 0 var(--nd-green-pulse-end); }
+}
+
+@keyframes rowFlash {
+  from { background: var(--nd-blue-bg); }
+  to { background: transparent; }
+}
+
+.network-dashboard button:not(:disabled):hover {
+  filter: brightness(0.97);
+}
+
+.network-dashboard button:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.network-dashboard input::placeholder,
+.network-dashboard textarea::placeholder {
+  color: var(--nd-placeholder);
+}
+
+.nd-row {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nd-row:hover {
+  transform: translateY(-1px);
+}
+
+.nd-table-row {
+  transition: background 0.15s ease;
+}
+
+.nd-table-row:hover td {
+  background: var(--nd-row-hover);
+}
+
+.nd-row-flash {
+  animation: rowFlash 1.1s ease;
+}
+
+.nd-view {
+  animation: viewFade 0.25s ease;
+}
+
+.nd-toast {
+  animation: toastIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nd-pulse {
+  animation: pulseDot 2s infinite;
+}
+
+.nd-nav-btn {
+  position: relative;
+}
+
+.nd-nav-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--nd-sidebar-active);
+  transform: translateY(-50%);
+}
