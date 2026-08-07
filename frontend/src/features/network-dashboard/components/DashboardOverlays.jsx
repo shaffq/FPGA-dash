@@ -28,7 +28,7 @@ export function EditBoardDialog({ theme, form, onChange, onCancel, onSave }) {
             <input style={inputStyle(theme)} value={form.ip} onChange={event => onChange({ ...form, ip: event.target.value })} />
           </div>
           <div>
-            <label style={labelStyle(theme)}>UDP port</label>
+            <label style={labelStyle(theme)}>UDP/TCP port</label>
             <input style={inputStyle(theme)} value={form.port} onChange={event => onChange({ ...form, port: event.target.value })} />
           </div>
           <div>
@@ -54,7 +54,7 @@ export function AddDiscoveredBoardDialog({ theme, form, onChange, onCancel, onAd
           <h3 id="add-discovered-board-title" style={{ margin: 0, color: theme.text, ...TYPE.h2 }}>Add discovered board</h3>
           <button onClick={onCancel} aria-label="Close" style={{ background: 'none', border: 'none', color: theme.textMuted, cursor: 'pointer', padding: 4 }}><X size={18} /></button>
         </div>
-        <p style={{ margin: '0 0 18px', fontSize: 13, color: theme.textSecondary }}>Confirm the board name and UDP port before adding it.</p>
+        <p style={{ margin: '0 0 18px', fontSize: 13, color: theme.textSecondary }}>Confirm the board name and UDP/TCP port before adding it.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
@@ -66,7 +66,7 @@ export function AddDiscoveredBoardDialog({ theme, form, onChange, onCancel, onAd
             <input readOnly aria-readonly="true" style={{ ...inputStyle(theme), background: theme.panelHeader, color: theme.textSecondary }} value={form.ip} />
           </div>
           <div>
-            <label style={labelStyle(theme)}>UDP port</label>
+            <label style={labelStyle(theme)}>UDP/TCP port</label>
             <input inputMode="numeric" style={inputStyle(theme)} value={form.port} onChange={event => onChange({ ...form, port: event.target.value })} />
           </div>
         </div>

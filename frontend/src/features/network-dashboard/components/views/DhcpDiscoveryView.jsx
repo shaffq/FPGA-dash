@@ -74,7 +74,7 @@ export default function DhcpDiscoveryView({
           'Start the DHCP listener and confirm its status is active.',
           'Restart the board so it broadcasts a DHCP discover or request.',
           'Review any devices listed as "pending" — these are new but not yet set up for monitoring.',
-          'Click "Add board", confirm its name and UDP port, then add it.',
+          'Click "Add board", confirm its name and UDP/TCP port, then add it.',
         ]}
         open={infoOpen}
         onToggle={onToggleInfo}

@@ -9,6 +9,7 @@ import threading
 import time
 import traceback
 from ctypes import windll
+from pathlib import Path
 
 # PyInstaller's windowed bootloader intentionally provides no console streams.
 # Logging initialization in Uvicorn and Scapy still expects file-like objects.
@@ -19,7 +20,7 @@ if sys.stderr is None:
 
 import uvicorn
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -27,7 +28,27 @@ from main import app
 
 
 APP_TITLE = "FPGA Tester"
+APP_USER_MODEL_ID = "LogikHaus.FPGATester"
 STARTUP_TIMEOUT_SECONDS = 15
+
+
+def _resource_path(relative_path: str) -> Path:
+    """Resolve bundled resources and source-tree resources consistently."""
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root is not None:
+        return Path(bundle_root, relative_path)
+    return Path(__file__).resolve().parent.parent / relative_path
+
+
+def _update_splash_text(message: str) -> None:
+    """Update PyInstaller's extraction splash when running from the EXE."""
+    try:
+        import pyi_splash
+
+        if pyi_splash.is_alive():
+            pyi_splash.update_text(message)
+    except (ConnectionError, ImportError, OSError, RuntimeError):
+        pass
 
 
 def _close_splash() -> None:
@@ -37,7 +58,7 @@ def _close_splash() -> None:
 
         if pyi_splash.is_alive():
             pyi_splash.close()
-    except (ImportError, RuntimeError):
+    except (ConnectionError, ImportError, OSError, RuntimeError):
         pass
 
 
@@ -91,6 +112,7 @@ class DesktopWindow(QMainWindow):
 
 
 def run() -> int:
+    _update_splash_text("Starting local service...")
     port = _available_loopback_port()
     config = uvicorn.Config(
         app,
@@ -113,8 +135,14 @@ def run() -> int:
         _show_fatal_error("The local application service could not start.")
         return 1
 
+    _update_splash_text("Opening dashboard...")
+    if sys.platform == "win32":
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
     qt_application = QApplication(sys.argv)
     qt_application.setApplicationName(APP_TITLE)
+    qt_application.setWindowIcon(
+        QIcon(str(_resource_path("assets/fpga_tester.ico")))
+    )
     window = DesktopWindow(
         f"http://127.0.0.1:{port}",
         server,

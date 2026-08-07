@@ -31,6 +31,7 @@ export default function DashboardSidebar({
   onToggleCollapsed,
   onSelectView,
   onMonitorBoard,
+  onMonitorTcpBoard,
 }) {
   return (
     <div style={{
@@ -92,6 +93,24 @@ export default function DashboardSidebar({
           <div style={{ marginLeft: 16, paddingLeft: 12, borderLeft: '1px solid rgba(255,255,255,0.1)', display: 'flex', flexDirection: 'column', gap: 2 }}>
             {boards.map((board, index) => board.status === 'online' && (
               <button key={board.id} onClick={() => onMonitorBoard(index)} style={{
+                background: 'none', border: 'none', textAlign: 'left', padding: '6px 8px', borderRadius: 6,
+                color: monitoredIndex === index ? '#FFFFFF' : 'rgba(255,255,255,0.5)', fontSize: 12.5, fontWeight: monitoredIndex === index ? 600 : 400,
+                cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}>{board.name}</button>
+            ))}
+          </div>
+        )}
+
+        <button onClick={() => onSelectView('tcp')} className={`nd-nav-btn ${view === 'tcp' ? 'active' : ''}`} style={{ ...sidebarBtn(view === 'tcp', isCollapsed) }}>
+          <ArrowLeftRight size={18} style={{ flexShrink: 0 }} />
+          {!isCollapsed && <span>TCP</span>}
+          {!isCollapsed && <span style={badgeCount}>{onlineCount}</span>}
+        </button>
+
+        {!isCollapsed && view === 'tcp' && boards.length > 0 && (
+          <div style={{ marginLeft: 16, paddingLeft: 12, borderLeft: '1px solid rgba(255,255,255,0.1)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {boards.map((board, index) => board.status === 'online' && (
+              <button key={board.id} onClick={() => onMonitorTcpBoard(index)} style={{
                 background: 'none', border: 'none', textAlign: 'left', padding: '6px 8px', borderRadius: 6,
                 color: monitoredIndex === index ? '#FFFFFF' : 'rgba(255,255,255,0.5)', fontSize: 12.5, fontWeight: monitoredIndex === index ? 600 : 400,
                 cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',

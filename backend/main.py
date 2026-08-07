@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from dhcp import dhcp_service
-from routes import boards_router, dhcp_router, uart_router, udp_router
+from routes import boards_router, dhcp_router, tcp_router, uart_router, udp_router
+from routes.tcp import tcp_sessions
 from routes.uart import uart_sessions
 from routes.udp import udp_sessions
 
@@ -20,6 +21,7 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         udp_sessions.close_all()
+        tcp_sessions.close_all()
         uart_sessions.close_all()
         dhcp_service.close()
 
@@ -35,6 +37,7 @@ app.add_middleware(
 
 app.include_router(boards_router)
 app.include_router(udp_router)
+app.include_router(tcp_router)
 app.include_router(uart_router)
 app.include_router(dhcp_router)
 

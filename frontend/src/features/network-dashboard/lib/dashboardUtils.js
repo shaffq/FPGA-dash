@@ -30,7 +30,7 @@ export function isValidIpv4(value) {
 
   const octets = parts.map(Number);
   return octets[0] > 0
-    && octets[0] !== 127
+    && (octets[0] !== 127 || trimmed === '127.0.0.1')
     && octets[0] < 224
     && trimmed !== '255.255.255.255';
 }
@@ -41,7 +41,7 @@ export function validateBoardDetails(details) {
 
   const port = Number(details.port || '5005');
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    return 'UDP port must be between 1 and 65535';
+    return 'UDP/TCP port must be between 1 and 65535';
   }
   return '';
 }

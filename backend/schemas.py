@@ -29,6 +29,16 @@ class UdpSendRequest(BaseModel):
     target_port: int | None = None
 
 
+class TcpSessionRequest(BaseModel):
+    target_ip: str
+    target_port: int
+
+
+class TcpSendRequest(BaseModel):
+    session_id: str
+    message: str
+
+
 class UartSessionRequest(BaseModel):
     port: str
     baudrate: int = 115200

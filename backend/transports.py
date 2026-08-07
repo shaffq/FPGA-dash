@@ -1,4 +1,4 @@
-"""Stateful UDP and UART monitors used by the API routes."""
+"""Stateful network and serial monitors used by the API routes."""
 
 import socket
 import threading
@@ -8,8 +8,10 @@ import serial
 
 
 MAX_UDP_PAYLOAD_BYTES = 1024
+MAX_TCP_PAYLOAD_BYTES = 4096
 MAX_UART_WRITE_BYTES = 4096
 MAX_UDP_PACKETS = 1000
+MAX_TCP_SEGMENTS = 1000
 MAX_UART_EVENTS = 2000
 
 
@@ -112,6 +114,119 @@ class UdpMonitor:
 
     def close(self) -> None:
         self._stopped.set()
+        self.socket.close()
+        self._receiver.join(timeout=0.5)
+
+
+class TcpMonitor:
+    """Own one connected TCP socket and record bidirectional stream chunks."""
+
+    def __init__(self, target_ip: str, target_port: int) -> None:
+        self.target_ip = target_ip
+        self.target_port = target_port
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            self.socket.settimeout(3)
+            self.socket.connect((target_ip, target_port))
+        except OSError:
+            self.socket.close()
+            raise
+
+        self.local_ip, self.local_port = self.socket.getsockname()
+        self.socket.settimeout(0.25)
+        self._segments: list[dict] = []
+        self._sequence = 0
+        self._lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        self._stopped = threading.Event()
+        self._connected = True
+        self._receiver = threading.Thread(target=self._receive, daemon=True)
+        self._receiver.start()
+
+    @property
+    def connected(self) -> bool:
+        with self._lock:
+            return self._connected and not self._stopped.is_set()
+
+    def _record(
+        self,
+        direction: str,
+        source: str,
+        destination: str,
+        data: bytes,
+    ) -> dict:
+        with self._lock:
+            self._sequence += 1
+            segment = {
+                "sequence": self._sequence,
+                "time": _event_time(),
+                "direction": direction,
+                "source": source,
+                "destination": destination,
+                # Display the payload plus the minimum IPv4 TCP header size.
+                "size": len(data) + 20,
+                "payload": data.decode("utf-8", errors="replace"),
+            }
+            self._segments.append(segment)
+            if len(self._segments) > MAX_TCP_SEGMENTS:
+                del self._segments[:-MAX_TCP_SEGMENTS]
+            return segment.copy()
+
+    def _receive(self) -> None:
+        while not self._stopped.is_set():
+            try:
+                data = self.socket.recv(65535)
+                if not data:
+                    with self._lock:
+                        self._connected = False
+                    break
+                self._record(
+                    "in",
+                    f"{self.target_ip}:{self.target_port}",
+                    f"{self.local_ip}:{self.local_port}",
+                    data,
+                )
+            except socket.timeout:
+                continue
+            except OSError:
+                with self._lock:
+                    self._connected = False
+                break
+
+    def send(self, message: str) -> dict:
+        data = message.encode("utf-8")
+        if not message.strip():
+            raise ValueError("Payload cannot be empty.")
+        if len(data) > MAX_TCP_PAYLOAD_BYTES:
+            raise ValueError(f"Payload exceeds {MAX_TCP_PAYLOAD_BYTES:,} bytes.")
+        if not self.connected:
+            raise ConnectionError("TCP connection is closed.")
+
+        with self._send_lock:
+            self.socket.sendall(data)
+        return self._record(
+            "out",
+            f"{self.local_ip}:{self.local_port}",
+            f"{self.target_ip}:{self.target_port}",
+            data,
+        )
+
+    def segments_after(self, sequence: int) -> list[dict]:
+        with self._lock:
+            return [
+                segment.copy()
+                for segment in self._segments
+                if segment["sequence"] > sequence
+            ]
+
+    def close(self) -> None:
+        self._stopped.set()
+        with self._lock:
+            self._connected = False
+        try:
+            self.socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.socket.close()
         self._receiver.join(timeout=0.5)
 

@@ -25,12 +25,15 @@ import {
 export default function UdpMonitorView({
   theme,
   isDark,
+  protocol = 'UDP',
   infoOpen,
   onToggleInfo,
   board,
   monitor,
   actions,
 }) {
+  const isTcp = protocol === 'TCP';
+  const itemNamePlural = isTcp ? 'segments' : 'packets';
   const {
     packets,
     paused,
@@ -68,16 +71,22 @@ export default function UdpMonitorView({
   return (
     <div className="nd-view" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div>
-        <h1 style={{ margin: 0, color: theme.text, ...TYPE.h1 }}>UDP monitor</h1>
-        <p style={{ margin: '4px 0 0', color: theme.textSecondary, fontSize: 14 }}>See live traffic and send test packets to this board</p>
+        <h1 style={{ margin: 0, color: theme.text, ...TYPE.h1 }}>{protocol} monitor</h1>
+        <p style={{ margin: '4px 0 0', color: theme.textSecondary, fontSize: 14 }}>See live traffic and send test data to this board</p>
       </div>
 
       <HowItWorks
         theme={theme}
         icon={Info}
-        title="How UDP works"
-        description="UDP sends short messages to a board without checking they arrived — it's fast, but there's no guarantee of delivery. That makes it a good way to send quick test signals and see what comes back."
-        steps={[
+        title={`How ${protocol} works`}
+        description={isTcp
+          ? 'TCP opens a reliable connection to the board before exchanging data. It delivers bytes in order and detects a closed connection, making it useful for commands and longer conversations.'
+          : "UDP sends short messages to a board without checking they arrived — it's fast, but there's no guarantee of delivery. That makes it a good way to send quick test signals and see what comes back."}
+        steps={isTcp ? [
+          'Confirm that the board is listening on the configured TCP port.',
+          'Open this tab to connect, then type a message and click "Send data."',
+          'Watch sent and received stream segments appear in the table.',
+        ] : [
           'Confirm the board IP address and destination port on the right.',
           'Type a short message and click "Send packet."',
           'Watch it appear in the table on the left, along with anything the board sends back.',
@@ -128,14 +137,14 @@ export default function UdpMonitorView({
               <div style={kvRow(theme)}><span style={{ color: theme.textSecondary }}>Network adapter</span><span style={{ fontFamily: MONO, color: theme.textMuted }}>{localInfo.adapter}</span></div>
               <div style={kvRow(theme)}><span style={{ color: theme.textSecondary }}>IPv4 address</span><span style={{ fontFamily: MONO, color: theme.textMuted }}>{localInfo.ip}</span></div>
               <div style={kvRow(theme)}><span style={{ color: theme.textSecondary }}>MAC address</span><span style={{ fontFamily: MONO, color: theme.textMuted }}>{localInfo.mac}</span></div>
-              <div style={{ ...kvRow(theme), border: 'none' }}><span style={{ color: theme.textSecondary }}>UDP port</span><span style={{ fontFamily: MONO, color: theme.textMuted }}>{localInfo.port}</span></div>
+              <div style={{ ...kvRow(theme), border: 'none' }}><span style={{ color: theme.textSecondary }}>{protocol} port</span><span style={{ fontFamily: MONO, color: theme.textMuted }}>{localInfo.port}</span></div>
             </div>
           </div>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-        <MetricCard theme={theme} icon={<Package size={16} />} title="Total packets" value={packets.length} />
+        <MetricCard theme={theme} icon={<Package size={16} />} title={`Total ${itemNamePlural}`} value={packets.length} />
         <MetricCard theme={theme} icon={<ArrowDown size={16} />} title="Received" value={receivedCount} color={theme.green} />
         <MetricCard theme={theme} icon={<ArrowUp size={16} />} title="Sent" value={sentCount} color={theme.blue} />
         <MetricCard theme={theme} icon={<HardDrive size={16} />} title="Total data" value={totalBytes} suffix=" bytes" />
@@ -145,8 +154,8 @@ export default function UdpMonitorView({
       <div style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: 24, alignItems: 'start' }}>
         <div style={{ background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 14, padding: 20, boxShadow: theme.shadow }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-            <input placeholder="Search packets..." value={filter} onChange={event => onFilterChange(event.target.value)} style={inputStyle(theme)} />
-            <span style={{ fontSize: 13, color: theme.textSecondary, whiteSpace: 'nowrap', fontWeight: 500 }}>{filteredPackets.length} packets</span>
+            <input placeholder={`Search ${itemNamePlural}...`} value={filter} onChange={event => onFilterChange(event.target.value)} style={inputStyle(theme)} />
+            <span style={{ fontSize: 13, color: theme.textSecondary, whiteSpace: 'nowrap', fontWeight: 500 }}>{filteredPackets.length} {itemNamePlural}</span>
           </div>
 
           <div style={{ overflowX: 'auto' }}>
@@ -160,7 +169,7 @@ export default function UdpMonitorView({
               </thead>
               <tbody>
                 {filteredPackets.length === 0 ? (
-                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 0', color: theme.textMuted }}>No packets yet — send one below to see it here.</td></tr>
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '40px 0', color: theme.textMuted }}>No {itemNamePlural} yet — send data below to see it here.</td></tr>
                 ) : filteredPackets.map(packet => (
                   <tr
                     key={packet.id}
@@ -185,7 +194,7 @@ export default function UdpMonitorView({
                     </td>
                     <td style={{ padding: '12px 8px', fontFamily: MONO, fontSize: 12 }}>{packet.src}</td>
                     <td style={{ padding: '12px 8px', fontFamily: MONO, fontSize: 12 }}>{packet.dst}</td>
-                    <td style={{ padding: '12px 8px' }}><span style={{ fontSize: 11, fontWeight: 600, background: theme.surfaceHover, padding: '2px 8px', borderRadius: 999 }}>UDP</span></td>
+                    <td style={{ padding: '12px 8px' }}><span style={{ fontSize: 11, fontWeight: 600, background: theme.surfaceHover, padding: '2px 8px', borderRadius: 999 }}>{protocol}</span></td>
                     <td style={{ padding: '12px 8px', fontFamily: MONO, fontSize: 12 }}>{packet.size}B</td>
                   </tr>
                 ))}
@@ -196,7 +205,7 @@ export default function UdpMonitorView({
           <div style={{ marginTop: 20, paddingTop: 18, borderTop: `1px solid ${theme.border}` }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
               <div>
-                <h3 style={{ margin: 0, color: theme.text, ...TYPE.h2 }}>Packet payload</h3>
+                <h3 style={{ margin: 0, color: theme.text, ...TYPE.h2 }}>{isTcp ? 'Segment data' : 'Packet payload'}</h3>
                 <p style={{ margin: '3px 0 0', color: theme.textMuted, fontSize: 12 }}>Select a row to inspect its complete contents</p>
               </div>
               {selectedPacket && (
@@ -233,7 +242,7 @@ export default function UdpMonitorView({
         <div style={{ background: theme.panel, border: `1px solid ${theme.border}`, borderRadius: 14, padding: 24, boxShadow: theme.shadow }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
             <Send size={16} color={theme.blue} />
-            <h3 style={{ margin: 0, color: theme.text, ...TYPE.h2 }}>Send a test packet</h3>
+            <h3 style={{ margin: 0, color: theme.text, ...TYPE.h2 }}>Send test data</h3>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
@@ -248,16 +257,23 @@ export default function UdpMonitorView({
             </div>
             <div>
               <label style={labelStyle(theme)}>Destination port</label>
-              <input style={inputStyle(theme)} value={destinationPort} onChange={event => onDestinationPortChange(event.target.value)} />
+              <input
+                style={isTcp ? { ...inputStyle(theme), background: theme.panelHeader, color: theme.textMuted, cursor: 'not-allowed' } : inputStyle(theme)}
+                value={destinationPort}
+                onChange={event => onDestinationPortChange(event.target.value)}
+                readOnly={isTcp}
+                aria-readonly={isTcp}
+                title={isTcp ? 'The TCP port is fixed for the current connection' : undefined}
+              />
             </div>
             <div>
               <label style={labelStyle(theme)}>Message</label>
               <textarea rows={3} style={{ ...inputStyle(theme), fontFamily: MONO }} value={payload} onChange={event => onPayloadChange(event.target.value)} />
             </div>
             <button onClick={onSend} disabled={paused || sending || !sessionId} style={submitBtn(theme)}>
-              <Send size={14} /> {sending ? 'Sending...' : 'Send packet'}
+              <Send size={14} /> {sending ? 'Sending...' : isTcp ? 'Send data' : 'Send packet'}
             </button>
-            {paused && <p style={{ margin: 0, fontSize: 12, color: theme.textMuted, textAlign: 'center' }}>Resume monitoring to send packets</p>}
+            {paused && <p style={{ margin: 0, fontSize: 12, color: theme.textMuted, textAlign: 'center' }}>Resume monitoring to send {itemNamePlural}</p>}
           </div>
         </div>
       </div>

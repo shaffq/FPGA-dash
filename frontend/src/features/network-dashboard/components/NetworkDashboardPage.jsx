@@ -38,7 +38,7 @@ export default function NetworkDashboard() {
   const [isDark, setIsDark] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [view, setView] = useState('fpga');
-  const [infoOpen, setInfoOpen] = useState({ fpga: true, udp: true, icmp: true, uart: true, dhcp: true });
+  const [infoOpen, setInfoOpen] = useState({ fpga: false, udp: false, tcp: false, icmp: false, uart: false, dhcp: false });
   function toggleInfo(key) { setInfoOpen(prev => ({ ...prev, [key]: !prev[key] })); }
 
   const [toasts, setToasts] = useState([]);
@@ -130,6 +130,19 @@ export default function NetworkDashboard() {
   const [udpBoardMac, setUdpBoardMac] = useState('---');
   const [udpSending, setUdpSending] = useState(false);
   const udpLastSequenceRef = useRef(0);
+
+  const [tcpPackets, setTcpPackets] = useState([]);
+  const [tcpPaused, setTcpPaused] = useState(false);
+  const [tcpDestPort, setTcpDestPort] = useState('5005');
+  const [tcpPayload, setTcpPayload] = useState('Hello FPGA!');
+  const [tcpFilter, setTcpFilter] = useState('');
+  const [tcpPacketFlashId, setTcpPacketFlashId] = useState(null);
+  const [tcpSelectedPacketId, setTcpSelectedPacketId] = useState(null);
+  const [tcpSessionId, setTcpSessionId] = useState('');
+  const [tcpLocalInfo, setTcpLocalInfo] = useState(EMPTY_UDP_LOCAL_INFO);
+  const [tcpBoardMac, setTcpBoardMac] = useState('---');
+  const [tcpSending, setTcpSending] = useState(false);
+  const tcpLastSequenceRef = useRef(0);
 
   const [dhcpDiscovering, setDhcpDiscovering] = useState(false);
   const [dhcpListenerState, setDhcpListenerState] = useState('stopped');
@@ -230,6 +243,15 @@ export default function NetworkDashboard() {
     setMonitored(i);
     setDestPort(boards[i].port);
     setView('udp');
+  }
+  function monitorTcpBoard(i) {
+    if (boards[i].status !== 'online') {
+      showToast('Connect to the board before opening its TCP monitor', 'error');
+      return;
+    }
+    setMonitored(i);
+    setTcpDestPort(boards[i].port);
+    setView('tcp');
   }
   function openEdit(i) {
     setEditingIndex(i);
@@ -341,6 +363,72 @@ export default function NetworkDashboard() {
       showToast(error.message || 'UDP send failed', 'error');
     } finally {
       setUdpSending(false);
+    }
+  }
+
+  function appendTcpPackets(incoming, sessionId, advanceCursor = true) {
+    if (!incoming.length) return;
+    const rows = incoming.map(packet => ({
+      id: `tcp-${sessionId}-${packet.sequence}`,
+      sequence: packet.sequence,
+      t: packet.time,
+      dir: packet.direction,
+      src: packet.source,
+      dst: packet.destination,
+      size: packet.size,
+      payload: packet.payload,
+    }));
+    if (advanceCursor) {
+      tcpLastSequenceRef.current = Math.max(
+        tcpLastSequenceRef.current,
+        ...incoming.map(packet => packet.sequence),
+      );
+    }
+    setTcpPackets(previous => {
+      const existing = new Set(previous.map(packet => packet.id));
+      const fresh = rows.filter(packet => !existing.has(packet.id));
+      return [...previous, ...fresh].sort((left, right) => left.sequence - right.sequence);
+    });
+  }
+
+  async function sendTcpData() {
+    if (tcpPaused || tcpSending) return;
+    if (!tcpSessionId) {
+      showToast('TCP monitor is not connected', 'error');
+      return;
+    }
+    if (!tcpPayload.trim()) {
+      showToast('Payload cannot be empty', 'error');
+      return;
+    }
+    if (new TextEncoder().encode(tcpPayload).length > 4096) {
+      showToast('Payload exceeds 4,096 bytes', 'error');
+      return;
+    }
+
+    setTcpSending(true);
+    try {
+      const response = await fetch(apiUrl('/tcp/send'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          session_id: tcpSessionId,
+          message: tcpPayload,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'TCP send failed');
+      if (data.board_mac) setTcpBoardMac(data.board_mac);
+      appendTcpPackets([data.packet], tcpSessionId, false);
+      const id = `tcp-${tcpSessionId}-${data.packet.sequence}`;
+      setTcpSelectedPacketId(id);
+      setTcpPacketFlashId(id);
+      setTimeout(() => setTcpPacketFlashId(null), 1200);
+      showToast(`Data sent to ${board.ip}:${tcpDestPort}`);
+    } catch (error) {
+      showToast(error.message || 'TCP send failed', 'error');
+    } finally {
+      setTcpSending(false);
     }
   }
 
@@ -734,6 +822,107 @@ export default function NetworkDashboard() {
   }, [view, udpSessionId, paused]);
 
   useEffect(() => {
+    if (view !== 'tcp' || !udpBoardId || udpBoardStatus !== 'online') return undefined;
+
+    let cancelled = false;
+    let openedSessionId = '';
+    tcpLastSequenceRef.current = 0;
+    setTcpPackets([]);
+    setTcpSelectedPacketId(null);
+    setTcpSessionId('');
+    setTcpDestPort(String(udpBoardPort));
+    setTcpLocalInfo({ ...EMPTY_UDP_LOCAL_INFO });
+    setTcpBoardMac(board.mac || 'Resolving...');
+
+    async function openTcpMonitor() {
+      try {
+        const response = await fetch(apiUrl('/tcp/session'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target_ip: udpBoardIp, target_port: Number(udpBoardPort) }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          if (response.status === 409) {
+            setBoards(current => current.map(item => item.id === udpBoardId ? { ...item, status: 'offline' } : item));
+          }
+          throw new Error(data.detail || 'Could not open TCP monitor');
+        }
+        openedSessionId = data.session_id;
+        if (cancelled) {
+          fetch(apiUrl(`/tcp/session/${openedSessionId}`), { method: 'DELETE' }).catch(() => {});
+          return;
+        }
+        setTcpSessionId(openedSessionId);
+        setTcpBoardMac(data.board_mac || board.mac || 'N/A');
+        setTcpLocalInfo({
+          hostname: data.hostname,
+          adapter: data.adapter || 'N/A',
+          ip: data.computer_ip || data.local_ip,
+          port: data.local_port,
+          mac: data.computer_mac || 'N/A',
+        });
+      } catch (error) {
+        if (!cancelled) showToast(error.message || 'Could not open TCP monitor', 'error');
+      }
+    }
+
+    openTcpMonitor();
+    return () => {
+      cancelled = true;
+      if (openedSessionId) {
+        setTcpSessionId(current => current === openedSessionId ? '' : current);
+        fetch(apiUrl(`/tcp/session/${openedSessionId}`), { method: 'DELETE' }).catch(() => {});
+      }
+    };
+  }, [view, udpBoardId, udpBoardIp, udpBoardPort, udpBoardStatus, board?.mac]);
+
+  useEffect(() => {
+    if (view !== 'tcp' || !tcpSessionId || tcpPaused) return undefined;
+
+    const sessionId = tcpSessionId;
+    let stopped = false;
+    let timer;
+    let controller;
+    async function pollTcpPackets() {
+      try {
+        controller = new AbortController();
+        const response = await fetch(
+          apiUrl(`/tcp/packets/${sessionId}?after=${tcpLastSequenceRef.current}`),
+          { signal: controller.signal },
+        );
+        const data = await response.json();
+        if (response.status === 404) {
+          stopped = true;
+          setTcpSessionId(current => current === sessionId ? '' : current);
+          return;
+        }
+        if (!response.ok) throw new Error(data.detail || 'TCP monitor stopped');
+        if (!stopped) appendTcpPackets(data.packets, sessionId);
+        if (!data.connected) {
+          stopped = true;
+          setTcpSessionId(current => current === sessionId ? '' : current);
+          fetch(apiUrl(`/tcp/session/${sessionId}`), { method: 'DELETE' }).catch(() => {});
+          showToast('TCP connection was closed by the board', 'error');
+          return;
+        }
+      } catch (error) {
+        if (!stopped && error.name !== 'AbortError') {
+          showToast(error.message || 'TCP monitor connection failed', 'error');
+        }
+      }
+      if (!stopped) timer = setTimeout(pollTcpPackets, 400);
+    }
+
+    pollTcpPackets();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [view, tcpSessionId, tcpPaused]);
+
+  useEffect(() => {
     if (view === 'uart' && !uartConnected) refreshUartPorts(false);
   }, [view, uartConnected]);
 
@@ -826,6 +1015,7 @@ export default function NetworkDashboard() {
         onToggleCollapsed={() => setIsCollapsed(current => !current)}
         onSelectView={setView}
         onMonitorBoard={monitorBoard}
+        onMonitorTcpBoard={monitorTcpBoard}
       />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflowY: 'auto' }}>
@@ -912,6 +1102,43 @@ export default function NetworkDashboard() {
                 onDestinationPortChange: setDestPort,
                 onPayloadChange: setPayload,
                 onSend: sendPacket,
+              }}
+            />
+          )}
+
+          {view === 'tcp' && board && (
+            <UdpMonitorView
+              theme={theme}
+              isDark={isDark}
+              protocol="TCP"
+              infoOpen={infoOpen.tcp}
+              onToggleInfo={() => toggleInfo('tcp')}
+              board={board}
+              monitor={{
+                packets: tcpPackets,
+                paused: tcpPaused,
+                destinationPort: tcpDestPort,
+                payload: tcpPayload,
+                filter: tcpFilter,
+                packetFlashId: tcpPacketFlashId,
+                selectedPacketId: tcpSelectedPacketId,
+                sessionId: tcpSessionId,
+                localInfo: tcpLocalInfo,
+                boardMac: tcpBoardMac,
+                sending: tcpSending,
+              }}
+              actions={{
+                onClear: () => {
+                  setTcpPackets([]);
+                  setTcpSelectedPacketId(null);
+                  showToast('TCP log cleared');
+                },
+                onTogglePause: () => setTcpPaused(current => !current),
+                onFilterChange: setTcpFilter,
+                onSelectPacket: setTcpSelectedPacketId,
+                onDestinationPortChange: setTcpDestPort,
+                onPayloadChange: setTcpPayload,
+                onSend: sendTcpData,
               }}
             />
           )}

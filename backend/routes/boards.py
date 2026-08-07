@@ -16,7 +16,7 @@ def usable_board_ipv4(
     *,
     family_error: str = "Enter a usable board IPv4 address.",
 ) -> str:
-    """Parse an address that can identify one unicast FPGA board."""
+    """Parse a unicast FPGA address or localhost for explicit loopback tests."""
     try:
         target = ip_address(value)
     except ValueError as error:
@@ -28,7 +28,7 @@ def usable_board_ipv4(
         raise HTTPException(status_code=400, detail=family_error)
     if (
         target.is_unspecified
-        or target.is_loopback
+        or (target.is_loopback and str(target) != "127.0.0.1")
         or target.is_multicast
         or str(target) == "255.255.255.255"
     ):

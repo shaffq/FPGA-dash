@@ -62,7 +62,7 @@ export default function FpgaBoardsView({
         theme={theme}
         icon={Info}
         title="How this page works"
-        description="This is your home base for boards. Every board you add here shows up across the rest of the app — pick it when you monitor UDP traffic, ping it, or open a UART session with it."
+        description="This is your home base for boards. Every board you add here shows up across the rest of the app — pick it when you monitor UDP or TCP traffic, ping it, or open a UART session with it."
         steps={[
           '(Optional) Click "Look up a real board" to pull in specs from an open-source board catalog.',
           "Fill in the board's name, IP address, and port, then click \"Add board.\"",
@@ -173,7 +173,7 @@ export default function FpgaBoardsView({
               <input style={inputStyle(theme)} placeholder="10.0.1.50" value={form.ip} onChange={event => onFormChange({ ...form, ip: event.target.value })} />
             </div>
             <div>
-              <label style={labelStyle(theme)}>UDP port</label>
+              <label style={labelStyle(theme)}>UDP/TCP port</label>
               <input style={inputStyle(theme)} value={form.port} onChange={event => onFormChange({ ...form, port: event.target.value })} />
             </div>
             <div>
