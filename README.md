@@ -1,4 +1,6 @@
-# FPGA Tester
+ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+ 
+ # FPGA Tester
 
 FPGA Tester is a Windows desktop application for finding FPGA boards and checking how they communicate with your computer. It provides a simple interface for:
 
